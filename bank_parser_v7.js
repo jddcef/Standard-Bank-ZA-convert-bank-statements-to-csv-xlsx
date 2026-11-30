@@ -44,6 +44,13 @@ function refreshIcons() {
     if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
 }
 
+/** Escapes text taken from a PDF before it is placed into innerHTML. */
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
+}
+
 function escapeRegExp(string) {
     return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -364,16 +371,16 @@ function setupEvents() {
     });
 
     elements.toggleConfig().onclick = () => {
-        const modal = elements.configModal();
-        modal.classList.remove('hidden');
-        setTimeout(() => modal.classList.add('visible'), 10);
+        // Show the saved rules, so edits abandoned with Cancel or Escape are discarded.
+        elements.junkInput().value = appState.junkKeywords.join('\n');
+        elements.categoryInput().value = appState.categories.join('\n');
+        elements.splitMethodSelect().value = appState.splitMethod;
+        elements.splitXInput().value = appState.splitX;
+        elements.customXContainer().style.display = appState.splitMethod === 'custom' ? 'block' : 'none';
+        openModal(elements.configModal(), elements.categoryInput());
     };
 
-    elements.closeConfig().onclick = () => {
-        const modal = elements.configModal();
-        modal.classList.remove('visible');
-        setTimeout(() => modal.classList.add('hidden'), 300);
-    };
+    elements.closeConfig().onclick = () => closeModal(elements.configModal());
 
     elements.splitMethodSelect().onchange = e => {
         elements.customXContainer().style.display = e.target.value === 'custom' ? 'block' : 'none';
@@ -396,11 +403,9 @@ function setupEvents() {
         applyBatchFilters();
     };
 
-    elements.closeTextModal().onclick = () => {
-        const modal = elements.textModal();
-        modal.classList.remove('visible');
-        setTimeout(() => modal.classList.add('hidden'), 300);
-    };
+    elements.closeTextModal().onclick = () => closeModal(elements.textModal());
+
+    document.addEventListener('keydown', handleModalKeydown);
 
     elements.copyTextModal().onclick = () => {
         const text = elements.textModalArea().value;
@@ -502,6 +507,71 @@ function setupStartOver() {
     });
 }
 
+/** Open dialogs, most recent last, each with the element to refocus on close. */
+const openModals = [];
+
+function focusableIn(container) {
+    return Array.from(container.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(el => el.offsetParent !== null);
+}
+
+function openModal(modal, focusTarget) {
+    if (!modal) return;
+    if (!openModals.some(entry => entry.modal === modal)) {
+        openModals.push({ modal, returnFocus: document.activeElement });
+    }
+    modal.classList.remove('hidden');
+    setTimeout(() => {
+        modal.classList.add('visible');
+        const target = focusTarget || focusableIn(modal)[0];
+        if (target) target.focus();
+    }, 10);
+}
+
+function closeModal(modal) {
+    if (!modal) return;
+    modal.classList.remove('visible');
+    setTimeout(() => {
+        // Skip if it was reopened during the fade-out.
+        if (!modal.classList.contains('visible')) modal.classList.add('hidden');
+    }, 300);
+    const index = openModals.findIndex(entry => entry.modal === modal);
+    if (index >= 0) {
+        const [entry] = openModals.splice(index, 1);
+        if (entry.returnFocus && document.contains(entry.returnFocus)) entry.returnFocus.focus();
+    }
+}
+
+/** Escape closes the top dialog the same way its Cancel/Close button would. */
+function dismissModal(modal) {
+    if (modal === elements.passwordModal()) settlePasswordPrompt(null);
+    else closeModal(modal);
+}
+
+function handleModalKeydown(e) {
+    const top = openModals[openModals.length - 1];
+    if (!top) return;
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissModal(top.modal);
+    } else if (e.key === 'Tab') {
+        // Keep keyboard focus inside the open dialog.
+        const items = focusableIn(top.modal);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !top.modal.contains(document.activeElement))) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !top.modal.contains(document.activeElement))) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
+}
+
 function requestPdfPassword(filename, incorrectPassword = false) {
     if (appState.pendingPasswordRequest) return Promise.reject(new Error('Another password prompt is already open.'));
     const modal = elements.passwordModal();
@@ -513,12 +583,8 @@ function requestPdfPassword(filename, incorrectPassword = false) {
         ? `The password for ${filename} was incorrect. Enter the correct password to continue.`
         : `${filename} is password-protected. Enter the PDF password to continue parsing.`;
     elements.passwordInput().value = incorrectPassword ? '' : appState.lastPdfPassword;
-    modal.classList.remove('hidden');
-    setTimeout(() => {
-        modal.classList.add('visible');
-        elements.passwordInput().focus();
-        elements.passwordInput().select();
-    }, 10);
+    openModal(modal, elements.passwordInput());
+    setTimeout(() => elements.passwordInput().select(), 20);
     return new Promise(resolve => {
         appState.pendingPasswordRequest = resolve;
     });
@@ -528,9 +594,7 @@ function settlePasswordPrompt(password) {
     const resolve = appState.pendingPasswordRequest;
     if (!resolve) return;
     appState.pendingPasswordRequest = null;
-    const modal = elements.passwordModal();
-    modal.classList.remove('visible');
-    setTimeout(() => modal.classList.add('hidden'), 300);
+    closeModal(elements.passwordModal());
     if (password === null) elements.passwordInput().value = '';
     if (appState.resumeLoaderText) {
         showLoader(appState.resumeLoaderText);
@@ -571,7 +635,13 @@ async function processFiles(files) {
 async function parsePdf(file) {
     const buffer = await file.arrayBuffer();
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const loadingTask = pdfjsLib.getDocument({ data: buffer, password: appState.lastPdfPassword || undefined });
+    // isEvalSupported: false is the upstream mitigation for CVE-2024-4367
+    // (arbitrary JavaScript from a crafted font) in pdf.js versions before 4.2.67.
+    const loadingTask = pdfjsLib.getDocument({
+        data: buffer,
+        password: appState.lastPdfPassword || undefined,
+        isEvalSupported: false
+    });
     return new Promise((resolve, reject) => {
         let cancelled = false;
         loadingTask.onPassword = (updatePassword, reason) => {
@@ -1033,9 +1103,10 @@ function removeFileFromSession(fileId) {
 function buildExportRows(transactions, includeSource = false) {
     return transactions.map(t => {
         const { details1, details2, details3 } = splitDetails(t.details, appState.splitCode);
+        const date = toIsoDate(t.date, t.year) || t.date;
         const row = appState.splitCode
             ? {
-                Date: t.date,
+                Date: date,
                 Year: t.year || "",
                 "Details 1 (Type)": details1,
                 "Details 2 (Code)": details2,
@@ -1045,7 +1116,7 @@ function buildExportRows(transactions, includeSource = false) {
                 Balance: t.balance
             }
             : {
-                Date: t.date,
+                Date: date,
                 Year: t.year || "",
                 "Details 1 (Type)": details1,
                 "Details 2 (Additional)": details3,
@@ -1360,33 +1431,27 @@ function renderAll(totalErrors) {
             }
             const amtCls = parseFloat(t.amount) < 0 ? 'text-danger' : 'text-success';
             const { details1, details2, details3 } = splitDetails(t.details, appState.splitCode);
-            
-            if (appState.splitCode) {
-                row.innerHTML = `
-                    <td>${t.date}</td>
-                    <td>${t.year || ""}</td>
-                    <td class="wrap">${details1}</td>
-                    <td class="wrap">${details2}</td>
-                    <td class="wrap">${details3}</td>
-                    <td><span class="badge" style="background:#eff6ff; color:#1d4ed8; border:1px solid #dbeafe;">${t.category}</span></td>
-                    <td class="text-right ${amtCls}">${parseFloat(t.amount).toFixed(2)}</td>
-                    <td class="text-right">${parseFloat(t.balance).toFixed(2)}</td>
-                    <td style="color:var(--text-secondary); font-size:0.65rem;">${t.source}</td>
-                    <td><div class="sanity-dot sanity-${t.sanity}"></div> ${t.sanity === 'err' ? '<span class="math-note">'+t.math+'</span>' : ''}</td>
-                `;
-            } else {
-                row.innerHTML = `
-                    <td>${t.date}</td>
-                    <td>${t.year || ""}</td>
-                    <td class="wrap">${details1}</td>
-                    <td class="wrap">${details3}</td>
-                    <td><span class="badge" style="background:#eff6ff; color:#1d4ed8; border:1px solid #dbeafe;">${t.category}</span></td>
-                    <td class="text-right ${amtCls}">${parseFloat(t.amount).toFixed(2)}</td>
-                    <td class="text-right">${parseFloat(t.balance).toFixed(2)}</td>
-                    <td style="color:var(--text-secondary); font-size:0.65rem;">${t.source}</td>
-                    <td><div class="sanity-dot sanity-${t.sanity}"></div> ${t.sanity === 'err' ? '<span class="math-note">'+t.math+'</span>' : ''}</td>
-                `;
-            }
+
+            // data-label feeds the stacked phone layout; data-empty hides blank cells there.
+            const cell = (label, value, cls = '', style = '') => {
+                const text = escapeHtml(value);
+                return `<td data-label="${label}"${cls ? ` class="${cls}"` : ''}${style ? ` style="${style}"` : ''}${text === '' ? ' data-empty' : ''}>${text}</td>`;
+            };
+            const categoryCell = `<td data-label="Category"><span class="badge" style="background:#eff6ff; color:#1d4ed8; border:1px solid #dbeafe;">${escapeHtml(t.category)}</span></td>`;
+            const mathCell = `<td data-label="Math"><span class="sanity-dot sanity-${t.sanity === 'err' ? 'err' : 'ok'}" aria-hidden="true"></span><span class="sr-only">${t.sanity === 'err' ? 'Balance check failed' : 'Balance check passed'}</span> ${t.sanity === 'err' ? '<span class="math-note">' + escapeHtml(t.math) + '</span>' : ''}</td>`;
+
+            row.innerHTML = [
+                cell('Date', t.date),
+                cell('Year', t.year || ''),
+                cell(appState.splitCode ? 'Type' : 'Details', details1, 'wrap'),
+                appState.splitCode ? cell('Code', details2, 'wrap') : '',
+                cell('Additional', details3, 'wrap'),
+                categoryCell,
+                cell('Amount', parseFloat(t.amount).toFixed(2), `text-right ${amtCls}`),
+                cell('Balance', parseFloat(t.balance).toFixed(2), 'text-right'),
+                cell('Source', t.source, '', 'color:var(--text-secondary); font-size:0.65rem;'),
+                mathCell
+            ].join('');
             table.appendChild(row);
         });
 
@@ -1425,21 +1490,24 @@ function renderAll(totalErrors) {
             csvBtn.className = 'icon-btn';
             csvBtn.type = 'button';
             csvBtn.title = 'Download this file as CSV';
-            csvBtn.innerHTML = '<i data-lucide="file-text" style="width:14px;"></i>';
+            csvBtn.setAttribute('aria-label', `Download ${file.filename} as CSV`);
+            csvBtn.innerHTML = '<i data-lucide="file-text" style="width:14px;" aria-hidden="true"></i>';
             csvBtn.onclick = () => window.exportOne(fileId, 'csv');
 
             const xlsxBtn = document.createElement('button');
             xlsxBtn.className = 'icon-btn';
             xlsxBtn.type = 'button';
             xlsxBtn.title = 'Download this file as XLSX';
-            xlsxBtn.innerHTML = '<i data-lucide="file-spreadsheet" style="width:14px;"></i>';
+            xlsxBtn.setAttribute('aria-label', `Download ${file.filename} as XLSX`);
+            xlsxBtn.innerHTML = '<i data-lucide="file-spreadsheet" style="width:14px;" aria-hidden="true"></i>';
             xlsxBtn.onclick = () => window.exportOne(fileId, 'xlsx');
 
             const removeBtn = document.createElement('button');
             removeBtn.className = 'icon-btn file-action-remove';
             removeBtn.type = 'button';
             removeBtn.title = 'Remove from current session';
-            removeBtn.innerHTML = '<i data-lucide="x" style="width:14px;"></i>';
+            removeBtn.setAttribute('aria-label', `Remove ${file.filename} from this session`);
+            removeBtn.innerHTML = '<i data-lucide="x" style="width:14px;" aria-hidden="true"></i>';
             removeBtn.onclick = () => removeFileFromSession(fileId);
 
             actions.append(csvBtn, xlsxBtn, removeBtn);
@@ -1449,8 +1517,8 @@ function renderAll(totalErrors) {
             metadata.className = 'file-metadata';
             metadata.style.cssText = 'margin-top: 4px; color: var(--text-secondary); font-size: 0.7rem; display: flex; flex-direction: column; gap: 2px;';
             metadata.innerHTML = `
-                ${file.statementNo ? `<span>Statement No: <strong>${file.statementNo}</strong></span>` : ''}
-                <span>Period: <strong>${file.periodText}</strong></span>
+                ${file.statementNo ? `<span>Statement No: <strong>${escapeHtml(file.statementNo)}</strong></span>` : ''}
+                <span>Period: <strong>${escapeHtml(file.periodText)}</strong></span>
                 ${ccBadge}
             `;
 
@@ -1477,7 +1545,7 @@ function renderAll(totalErrors) {
             file.rawLines.forEach((l, i) => {
                 const lineDiv = document.createElement('div');
                 lineDiv.className = `raw-line ${l.type}`;
-                lineDiv.innerHTML = `<span style="color:#64748b; width:40px;">${i+1}</span>${l.type==='txn'?'<span class="badge badge-txn">TXN</span>':l.type==='junk'?'<span class="badge badge-junk">JUNK</span>':''} <span>${l.text}</span>`;
+                lineDiv.innerHTML = `<span style="color:#64748b; width:40px;">${i+1}</span>${l.type==='txn'?'<span class="badge badge-txn">TXN</span>':l.type==='junk'?'<span class="badge badge-junk">JUNK</span>':''} <span>${escapeHtml(l.text)}</span>`;
                 raw.appendChild(lineDiv);
             });
         });
@@ -1487,7 +1555,7 @@ function renderAll(totalErrors) {
         exclusionTable.innerHTML = '';
         appState.masterExclusions.forEach(ex => {
             const row = document.createElement('tr');
-            row.innerHTML = `<td><span class="text-danger">${ex.reason}</span></td><td class="wrap">${ex.text}</td><td style="font-size:0.7rem;">${ex.source}</td>`;
+            row.innerHTML = `<td><span class="text-danger">${escapeHtml(ex.reason)}</span></td><td class="wrap">${escapeHtml(ex.text)}</td><td style="font-size:0.7rem;">${escapeHtml(ex.source)}</td>`;
             exclusionTable.appendChild(row);
         });
         
@@ -1562,14 +1630,89 @@ window.exportOne = (fileId, type) => {
     downloadData(data, buildParsedExportName(file), type);
 };
 
+/**
+ * Builds a full ISO date (YYYY-MM-DD) from a row's display date and year.
+ * Current-account rows are printed "MM DD"; credit-card and weekly rows are
+ * normalised to "DD Mon" by their parsers. Returns '' when it cannot tell.
+ */
+function toIsoDate(dateStr, year) {
+    const y = parseInt(year, 10);
+    if (!dateStr || !Number.isFinite(y)) return '';
+    const s = String(dateStr).trim();
+    let day, month;
+    let m = s.match(/^(\d{1,2})\s+([A-Za-z]{3})/);
+    if (m) {
+        day = parseInt(m[1], 10);
+        month = MONTHS[m[2].toLowerCase()];
+    } else if ((m = s.match(/^(\d{1,2})\s+(\d{1,2})$/))) {
+        month = parseInt(m[1], 10);
+        day = parseInt(m[2], 10);
+    }
+    if (!day || !month) return '';
+    const check = new Date(Date.UTC(y, month - 1, day));
+    if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return '';
+    return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** Quotes one CSV field per RFC 4180 and neutralises spreadsheet formulas. */
+function csvCell(value) {
+    let s = value === null || value === undefined ? '' : String(value);
+    // Text starting with = + - @ is run as a formula by Excel and Sheets.
+    // Plain numbers such as -169.00 are left alone.
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+}
+
+function buildCsv(data) {
+    const cols = Object.keys(data[0]);
+    return [cols.map(csvCell).join(','), ...data.map(r => cols.map(c => csvCell(r[c])).join(','))].join('\n');
+}
+
+const NUMERIC_EXPORT_COLUMNS = new Set(['Year', 'Amount', 'Balance']);
+
+function excelDateSerial(isoDate) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000;
+}
+
+/**
+ * Turns export rows into typed spreadsheet cells: real dates and numbers, so
+ * Excel can sort by date and SUM amounts without converting text first.
+ */
+function buildXlsxCells(data) {
+    const cols = Object.keys(data[0]);
+    const header = cols.map(c => ({ t: 's', v: c }));
+    const rows = data.map(r => cols.map(c => {
+        const v = r[c];
+        if (c === 'Date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+            return { t: 'n', v: excelDateSerial(v), z: 'yyyy-mm-dd' };
+        }
+        if (NUMERIC_EXPORT_COLUMNS.has(c) && v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v))) {
+            return { t: 'n', v: Number(v), z: c === 'Year' ? '0' : '#,##0.00' };
+        }
+        return { t: 's', v: v === null || v === undefined ? '' : String(v) };
+    }));
+    return [header, ...rows];
+}
+
+function buildXlsxSheet(data) {
+    const cells = buildXlsxCells(data);
+    const ws = {};
+    cells.forEach((row, r) => row.forEach((cell, c) => {
+        ws[XLSX.utils.encode_cell({ r, c })] = cell;
+    }));
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: cells.length - 1, c: cells[0].length - 1 } });
+    ws['!cols'] = cells[0].map((h, c) => ({ wch: c === 0 ? 12 : Math.max(10, Math.min(40, h.v.length + 4)) }));
+    return ws;
+}
+
 function downloadData(data, name, type) {
     if (!data.length) return;
     const method = elements.downloadMethod().value;
-    
+
     if (type === 'csv') {
-        const cols = Object.keys(data[0]);
-        const csv = cols.join(",") + "\n" + data.map(r => cols.map(c => `"${r[c]}"`).join(",")).join("\n");
-        
+        const csv = buildCsv(data);
+
         if (method === 'clipboard') {
             navigator.clipboard.writeText(csv).then(() => {
                 alert("CSV Data Copied to Clipboard! You can paste it into Excel or any text file.");
@@ -1580,13 +1723,14 @@ function downloadData(data, name, type) {
         } else if (method === 'show') {
             showTextModal(`CSV Export: ${name}`, csv);
         } else if (method === 'dataurl') {
-            const u = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+            // The byte-order mark tells Excel the file is UTF-8.
+            const u = "data:text/csv;charset=utf-8," + encodeURIComponent('﻿' + csv);
             downloadUrl(u, `${name}.csv`);
         } else {
-            downloadBlob(csv, `${name}.csv`, 'text/csv');
+            downloadBlob('﻿' + csv, `${name}.csv`, 'text/csv;charset=utf-8');
         }
     } else {
-        const ws = XLSX.utils.json_to_sheet(data);
+        const ws = buildXlsxSheet(data);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Data");
         
@@ -1614,9 +1758,7 @@ function downloadData(data, name, type) {
 function showTextModal(title, text) {
     elements.textModalTitle().textContent = title;
     elements.textModalArea().value = text;
-    const modal = elements.textModal();
-    modal.classList.remove('hidden');
-    setTimeout(() => modal.classList.add('visible'), 10);
+    openModal(elements.textModal(), elements.copyTextModal());
 }
 
 function downloadBlob(content, name, mime) {
@@ -1625,7 +1767,8 @@ function downloadBlob(content, name, mime) {
     const a = document.createElement('a');
     a.href = u; a.download = name;
     document.body.appendChild(a); a.click();
-    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(u); }, 0);
+    // Revoking immediately can cancel the download in Firefox and Safari.
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(u); }, 1000);
 }
 
 function downloadUrl(url, name) {

@@ -3,26 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BankFlow v7.0 | Premium Multi-Format Statement Dashboard</title>
+    <title>BankFlow | Standard Bank Statement Converter</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.0/lucide.min.js" defer></script>
-    <script src="bank_parser_v7.js" defer></script>
-    <link rel="stylesheet" href="bank_parser_v7.css">
+    <!--
+        Third-party scripts are pinned to exact versions with integrity hashes, so a
+        changed or compromised CDN file is refused rather than run against bank data.
+        To upgrade one, change the URL and recompute its hash:
+            curl -s <url> | openssl dgst -sha384 -binary | openssl base64 -A
+    -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
+            integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"
+            crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"
+            integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"
+            crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@1.84.0/dist/umd/lucide.min.js"
+            integrity="sha384-6NAjx1VWrMhUhA82BDBOEYSSoXeo3mEmdrb2DRLz1ZDbqxH0zDd1rdsrBWQ60Xme"
+            crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+    <!-- Bump ?v= whenever these change, so browsers don't pair new HTML with a cached old file. -->
+    <script src="bank_parser_v7.js?v=7.1.0" defer></script>
+    <link rel="stylesheet" href="bank_parser_v7.css?v=7.1.0">
 </head>
 <body class="financial-theme">
     <aside>
         <div class="sidebar-header">
             <div class="logo">
-                <i data-lucide="check-square" class="text-success" style="width: 32px; height: 32px;"></i>
+                <i data-lucide="check-square" class="text-success" style="width: 32px; height: 32px;" aria-hidden="true"></i>
                 <h1>Bank<span>Flow</span></h1>
             </div>
         </div>
         <div class="sidebar-content">
-            <div class="sidebar-section">
+            <div class="sidebar-section batch-health">
                 <h3>Batch Health</h3>
                 <div class="stat-box">
                     <span>Statements</span>
@@ -36,26 +49,28 @@
                     <span>Status</span>
                     <span id="batchStatus" class="stat-val">Ready</span>
                 </div>
-                <button id="addFiles" class="btn-primary" style="margin-top: 1rem;">
-                    <i data-lucide="plus-circle"></i> Add More PDFs
-                </button>
-                <button id="btnStartOverSidebar" class="btn-secondary btn-start-over" style="margin-top: 0.5rem; width: 100%;">
-                    <i data-lucide="rotate-ccw"></i> Start Over
+                <button id="addFiles" class="btn-primary" type="button">
+                    <i data-lucide="plus-circle" aria-hidden="true"></i> Add More PDFs
                 </button>
             </div>
 
             <div class="sidebar-section">
-                <h3>Jump to File</h3>
+                <div class="sidebar-section-header">
+                    <h3>Jump to File</h3>
+                    <button id="btnStartOverSidebar" class="btn-secondary btn-sm btn-start-over btn-inline-control" type="button">
+                        <i data-lucide="rotate-ccw" aria-hidden="true"></i> Start Over
+                    </button>
+                </div>
                 <div id="dashboard" class="file-list"></div>
             </div>
 
             <div class="sidebar-section">
                 <h3>Settings</h3>
-                <button id="toggleConfig" class="btn-secondary">
-                    <i data-lucide="settings"></i> Global Rules
+                <button id="toggleConfig" class="btn-secondary" type="button">
+                    <i data-lucide="settings" aria-hidden="true"></i> Global Rules
                 </button>
                 <label class="toggle-item" data-filter="strict">
-                    <i data-lucide="target"></i> Strict Mode
+                    <i data-lucide="target" aria-hidden="true"></i> Strict Mode
                     <input type="checkbox">
                 </label>
             </div>
@@ -65,7 +80,7 @@
     <main>
         <section id="dropZone" class="drop-zone">
             <div class="drop-zone-content">
-                <i data-lucide="upload" style="width: 64px; height: 64px; color: var(--text-secondary); margin-bottom: 1.5rem; opacity: 0.3;"></i>
+                <i data-lucide="upload" class="drop-zone-icon" aria-hidden="true"></i>
                 <h2>Select Statement PDFs</h2>
                 <p>Version 7.0: Premium Multi-Format Statement Engine. Automatically detects and parses Standard Bank Current Accounts, Credit Card statements, and Weekly statements in a single batch, with dynamic year columns, currency stitching, and full closing-balance math verification.</p>
                 <input type="file" id="fileInput" accept=".pdf" multiple hidden>
@@ -74,29 +89,38 @@
 
         <section id="resultsArea" class="hidden">
             <div class="tabs">
-                <button class="tab-btn active" data-tab="parsed">Master Table</button>
-                <button class="tab-btn" data-tab="raw">Raw Batch Feed</button>
-                <button class="tab-btn" data-tab="exclusions">Filters Log</button>
+                <button class="tab-btn active" data-tab="parsed" type="button">Master Table</button>
+                <button class="tab-btn tab-btn-debug debug-tab-start" data-tab="raw" type="button" aria-label="Debug tab: Raw Feed"><span class="tab-chip">Debug</span> Raw Feed</button>
+                <button class="tab-btn tab-btn-debug" data-tab="exclusions" type="button" aria-label="Debug tab: Filters Log"><span class="tab-chip">Debug</span> Filters Log</button>
             </div>
 
             <div class="tab-content active" id="tab-parsed">
-                <div class="table-actions" style="display: flex; justify-content: space-between; margin-bottom: 1.5rem; gap: 0.75rem; align-items: center;">
+                <div class="table-actions">
                     <div>
-                        <button id="btnStartOverTable" class="btn-secondary btn-sm btn-start-over" style="width:auto; margin:0;">
-                            <i data-lucide="rotate-ccw"></i> Start Over
+                        <button id="btnStartOverTable" class="btn-secondary btn-sm btn-start-over btn-inline-control" type="button">
+                            <i data-lucide="rotate-ccw" aria-hidden="true"></i> Start Over
                         </button>
                     </div>
-                    <div style="display: flex; gap: 0.75rem; align-items: center;">
-                        <button id="exportMasterCsv" class="btn-download btn-download-csv btn-sm" style="width:auto; margin:0;"><i data-lucide="download"></i> Download CSV</button>
-                        <button id="exportMasterXlsx" class="btn-download btn-download-xlsx btn-sm" style="width:auto; margin:0;"><i data-lucide="file-spreadsheet"></i> Download XLSX</button>
-                        <div class="export-method-wrapper" style="display: flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem; border-left: 1px solid var(--border-color); padding-left: 0.75rem;">
-                            <span style="font-size: 0.75rem; color: var(--text-muted);"><i data-lucide="cog" style="width:12px;height:12px;vertical-align:middle;"></i> Method:</span>
-                            <select id="downloadMethod" class="export-method-select" title="Export delivery mechanism">
-                                <option value="blob">Blob URL (Default)</option>
-                                <option value="dataurl">Data URL</option>
-                                <option value="clipboard">Clipboard</option>
-                                <option value="show">Text Preview</option>
-                            </select>
+                    <div class="export-controls">
+                        <button id="exportMasterCsv" class="btn-download btn-download-csv btn-sm" type="button"><i data-lucide="download" aria-hidden="true"></i> Download CSV</button>
+                        <button id="exportMasterXlsx" class="btn-download btn-download-xlsx btn-sm" type="button"><i data-lucide="file-spreadsheet" aria-hidden="true"></i> Download XLSX</button>
+                        <div class="export-method-wrapper">
+                            <div class="export-option">
+                                <span class="export-option-label"><i data-lucide="layers-3" aria-hidden="true"></i> Files:</span>
+                                <select id="downloadScope" class="export-method-select" title="Choose whether to export one combined batch or separate files" aria-label="Export file grouping">
+                                    <option value="combined">Combined</option>
+                                    <option value="separate">Separate files</option>
+                                </select>
+                            </div>
+                            <div class="export-option">
+                                <span class="export-option-label"><i data-lucide="cog" aria-hidden="true"></i> Method:</span>
+                                <select id="downloadMethod" class="export-method-select" title="Export delivery mechanism" aria-label="Export delivery method">
+                                    <option value="blob">Blob URL (Default)</option>
+                                    <option value="dataurl">Data URL</option>
+                                    <option value="clipboard">Clipboard</option>
+                                    <option value="show">Text Preview</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -109,7 +133,7 @@
                                 <th style="min-width: 200px;">
                                     Details 1 (Type)
                                     <button type="button" id="btnToggleCodeSplit" class="btn-split-toggle" title="Click to split 4-digit code into a separate column">
-                                        <i data-lucide="columns" style="width:12px;height:12px;"></i> Split Code
+                                        <i data-lucide="columns" style="width:12px;height:12px;" aria-hidden="true"></i> Split Code
                                     </button>
                                 </th>
                                 <th style="min-width: 180px;">Details 2 (Additional)</th>
@@ -142,26 +166,26 @@
         </section>
     </main>
 
-    <button id="jumpToTop"><i data-lucide="arrow-up"></i></button>
+    <button id="jumpToTop" type="button" aria-label="Back to top"><i data-lucide="arrow-up" aria-hidden="true"></i></button>
 
-    <div id="configModal" class="modal hidden">
+    <div id="configModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
         <div class="modal-content" style="max-width: 850px;">
-            <h2 style="margin-bottom: 1.5rem; font-family: 'Outfit';">Global Batch Rules</h2>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+            <h2 id="configModalTitle" class="modal-title">Global Batch Rules</h2>
+            <div class="modal-grid">
                 <div>
-                    <h3>Categories (Label: Keyword)</h3>
+                    <h3><label for="categoryInput">Categories (Label: Keyword)</label></h3>
                     <textarea id="categoryInput" style="height: 140px;"></textarea>
                 </div>
                 <div>
-                    <h3>Junk Keywords</h3>
+                    <h3><label for="junkInput">Junk Keywords</label></h3>
                     <textarea id="junkInput" style="height: 140px;"></textarea>
                 </div>
             </div>
-            
-            <h3 style="margin-bottom: 0.75rem; font-family: 'Outfit'; border-top: 1px solid var(--border-color); padding-top: 1.5rem;">Credit Card Splitting Rules</h3>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+
+            <h3 class="modal-subtitle">Credit Card Splitting Rules</h3>
+            <div class="modal-grid">
                 <div>
-                    <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.4rem; font-weight: 600;">Splitting Strategy</label>
+                    <label for="splitMethodSelect" class="field-label">Splitting Strategy</label>
                     <select id="splitMethodSelect" class="text-input" style="padding: 0.5rem; width: 100%; cursor: pointer;">
                         <option value="center">Center split (50% page width - 297.5pt)</option>
                         <option value="custom">Custom X-Coordinate split threshold</option>
@@ -170,39 +194,39 @@
                     </select>
                 </div>
                 <div id="customXContainer">
-                    <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.4rem; font-weight: 600;">Custom X split threshold (points)</label>
+                    <label for="splitXInput" class="field-label">Custom X split threshold (points)</label>
                     <input type="number" id="splitXInput" value="297.5" step="0.5" class="text-input" style="padding: 0.5rem; width: 100%;">
                 </div>
             </div>
 
-            <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1.5rem;">
-                <button id="closeConfig" class="btn-secondary" style="width: auto;">Cancel</button>
-                <button id="saveConfig" class="btn-primary" style="width: auto; padding: 0 2.5rem;">Update Batch</button>
+            <div class="modal-actions">
+                <button id="closeConfig" class="btn-secondary" type="button" style="width: auto;">Cancel</button>
+                <button id="saveConfig" class="btn-primary" type="button" style="width: auto; padding: 0 2.5rem;">Update Batch</button>
             </div>
         </div>
     </div>
 
-    <!-- 100% BULLETPROOF MANUAL EXPORT TEXT PREVIEW MODAL -->
-    <div id="textModal" class="modal hidden">
-        <div class="modal-content" style="max-width: 800px; width: 90%;">
-            <h2 id="textModalTitle" style="margin-bottom: 1rem; font-family: 'Outfit';">Export Preview</h2>
-            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">Since standard downloads are blocked by your environment, you can copy the data below manually:</p>
-            <textarea id="textModalArea" style="width: 100%; height: 350px; background: #ffffff; color: var(--text-primary); border: 1px solid var(--border-hover); border-radius: 0.5rem; padding: 1rem; font-family: monospace; font-size: 0.85rem; resize: vertical; margin-bottom: 1.5rem;" readonly></textarea>
-            <div style="display: flex; gap: 1rem; justify-content: flex-end;">
-                <button id="copyTextModal" class="btn-primary" style="width: auto; padding: 0 2rem;"><i data-lucide="copy"></i> Copy to Clipboard</button>
-                <button id="closeTextModal" class="btn-secondary" style="width: auto;">Close</button>
+    <!-- Manual export fallback: shows the data as text to copy -->
+    <div id="textModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="textModalTitle">
+        <div class="modal-content" style="max-width: 800px;">
+            <h2 id="textModalTitle" class="modal-title">Export Preview</h2>
+            <p class="modal-text">Copy the data below and paste it into a spreadsheet or text file.</p>
+            <textarea id="textModalArea" class="export-preview" readonly aria-label="Export data"></textarea>
+            <div class="modal-actions">
+                <button id="copyTextModal" class="btn-primary" type="button" style="width: auto; padding: 0 2rem;"><i data-lucide="copy" aria-hidden="true"></i> Copy to Clipboard</button>
+                <button id="closeTextModal" class="btn-secondary" type="button" style="width: auto;">Close</button>
             </div>
         </div>
     </div>
 
     <!-- Password Prompt Modal -->
-    <div id="passwordModal" class="modal hidden">
+    <div id="passwordModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle" aria-describedby="passwordMessage">
         <div class="modal-content modal-sm">
-            <h2 style="margin-bottom: 0.75rem; font-family: 'Outfit';">PDF Password Required</h2>
-            <p id="passwordMessage" style="color: var(--text-secondary); margin-bottom: 1rem;"></p>
+            <h2 id="passwordModalTitle" class="modal-title">PDF Password Required</h2>
+            <p id="passwordMessage" class="modal-text"></p>
             <form id="passwordForm">
-                <input type="password" id="passwordInput" class="text-input" autocomplete="current-password" placeholder="Enter PDF password">
-                <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1.25rem;">
+                <input type="password" id="passwordInput" class="text-input" autocomplete="current-password" placeholder="Enter PDF password" aria-label="PDF password">
+                <div class="modal-actions">
                     <button type="button" id="cancelPassword" class="btn-secondary" style="width: auto;">Cancel</button>
                     <button type="submit" id="submitPassword" class="btn-primary" style="width: auto; padding: 0 2rem;">Unlock PDF</button>
                 </div>
@@ -210,16 +234,12 @@
         </div>
     </div>
 
-    <div id="loader" class="loader-overlay hidden" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 2000; backdrop-filter: blur(4px);">
-        <div style="text-align: center; position: relative; padding: 2.5rem; background: #ffffff; border: 1px solid var(--border-color); border-radius: 1.25rem; min-width: 350px; box-shadow: var(--shadow-lg);">
-            <button id="closeLoader" style="position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: var(--text-muted); cursor: pointer;">
-                <i data-lucide="x-circle"></i>
-            </button>
-            <div style="width: 48px; height: 48px; border: 4px solid var(--border-color); border-top-color: var(--accent-color); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 1.5rem;"></div>
-            <p id="loaderText" style="font-weight: 700; color: var(--accent-color); text-transform: uppercase; font-size: 0.85rem;">SCANNING BATCH...</p>
+    <div id="loader" class="loader-overlay hidden" role="status" aria-live="polite">
+        <div class="loader-card">
+            <button id="closeLoader" class="loader-close" type="button" aria-label="Hide progress"><i data-lucide="x-circle" aria-hidden="true"></i></button>
+            <div class="loader-spinner" aria-hidden="true"></div>
+            <p id="loaderText" class="loader-text">SCANNING BATCH...</p>
         </div>
     </div>
-
-    <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
 </body>
 </html>
