@@ -155,7 +155,10 @@ const elements = {
 };
 
 // Patterns for Current Account
-const valPattern = /(-?[\d\s.,]+[.,]\d{2}-?)\s+(\d{2}\s+\d{2})\s+(-?[\d\s.,]+[.,]\d{2}-?)/;
+// The amount groups must not accept whitespace: the pattern is unanchored, so
+// `[\d\s.,]+` would reach back and absorb any reference number printed just
+// before the amount ("REF 90 7,858.12" -> 907858.12).
+const valPattern = /(-?[\d,.]+[.,]\d{2}-?)\s+(\d{2}\s+\d{2})\s+(-?[\d,.]+[.,]\d{2}-?)/;
 
 // Patterns for Credit Card
 const ccStandardRegex = /^(\d{1,2}\s+[A-Za-z]{3}\s+\d{2})\s+(.+?)\s+(-?[\d,.]+[.,]\d{2})$/;
