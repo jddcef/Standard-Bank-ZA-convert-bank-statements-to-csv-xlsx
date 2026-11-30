@@ -90,10 +90,10 @@ export function loadApp() {
     globalThis.alert = (msg) => { alerts.push(msg); };
     globalThis.lucide = { createIcons: noop };
 
-    // The app resolves pdf.js off `window['pdfjs-dist/build/pdf']` at top level.
-    // Tests that exercise PDF parsing install the real library here; pure
-    // function tests never read it.
-    Object.defineProperty(window, 'pdfjs-dist/build/pdf', {
+    // The app resolves pdf.js off `window.pdfjsLib` (set by the pdf.min.mjs
+    // module in the browser) when it parses a PDF. Tests that exercise PDF
+    // parsing install the real library here; pure function tests never read it.
+    Object.defineProperty(window, 'pdfjsLib', {
         configurable: true,
         get: () => globalThis.__pdfjsStub ?? {}
     });

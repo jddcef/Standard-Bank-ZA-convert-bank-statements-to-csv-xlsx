@@ -28,8 +28,8 @@ export const PDF_DIR = path.join(FIXTURES_DIR, 'pdfs');
 export const DERIVED_DIR = path.join(FIXTURES_DIR, 'derived');
 export const ORIGINALS_DIR = path.join(FIXTURES_DIR, 'originals');
 
-/** The real pdf.js build the browser page loads from CDN. */
-const PDFJS_BUILD = 'pdfjs-dist/legacy/build/pdf.js';
+/** The same pdf.js release the browser page loads from CDN (legacy build: the one pdf.js supports under Node). */
+const PDFJS_BUILD = 'pdfjs-dist/legacy/build/pdf.mjs';
 
 let pdfjsPromise = null;
 async function getPdfjs() {
@@ -81,7 +81,8 @@ export async function extractRawPages(name, { useCache = true } = {}) {
 
     const pdfjs = await installPdfjs();
     const data = new Uint8Array(readFileSync(pdfPath(name)));
-    const doc = await pdfjs.getDocument({ data, useSystemFonts: false }).promise;
+    const loadingTask = pdfjs.getDocument({ data, useSystemFonts: false });
+    const doc = await loadingTask.promise;
 
     const rawPages = [];
     for (let i = 1; i <= doc.numPages; i++) {
@@ -97,7 +98,7 @@ export async function extractRawPages(name, { useCache = true } = {}) {
             }))
         });
     }
-    await doc.destroy();
+    await loadingTask.destroy();
 
     if (useCache) {
         mkdirSync(DERIVED_DIR, { recursive: true });

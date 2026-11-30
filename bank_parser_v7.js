@@ -1,5 +1,14 @@
 // BankFlow v7.0 - Premium Dual-Format Statement Dashboard (Credit Card & Current Account)
-const pdfjsLib = window['pdfjs-dist/build/pdf'];
+// pdf.js is loaded as an ES module by index.html, which sets globalThis.pdfjsLib.
+// It is resolved when a PDF is parsed rather than when this file loads.
+const PDFJS_WORKER_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.worker.min.mjs';
+function getPdfjsLib() {
+    const lib = window.pdfjsLib;
+    if (!lib || typeof lib.getDocument !== 'function') {
+        throw new Error('The PDF library did not load. Check your connection and reload the page.');
+    }
+    return lib;
+}
 
 const DEFAULT_JUNK_KEYWORDS = [
     "Standard Bank", "BANK STATEMENT", "TAX INVOICE", "BUSINESS CURRENT ACCOUNT",
@@ -634,13 +643,14 @@ async function processFiles(files) {
 
 async function parsePdf(file) {
     const buffer = await file.arrayBuffer();
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    // isEvalSupported: false is the upstream mitigation for CVE-2024-4367
-    // (arbitrary JavaScript from a crafted font) in pdf.js versions before 4.2.67.
+    const pdfjsLib = getPdfjsLib();
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
+    // CVE-2024-4367 (arbitrary JavaScript from a crafted font) is fixed from
+    // pdf.js 4.2.67, and the isEvalSupported option it was mitigated with no
+    // longer exists, so it is not passed here.
     const loadingTask = pdfjsLib.getDocument({
         data: buffer,
-        password: appState.lastPdfPassword || undefined,
-        isEvalSupported: false
+        password: appState.lastPdfPassword || undefined
     });
     return new Promise((resolve, reject) => {
         let cancelled = false;
