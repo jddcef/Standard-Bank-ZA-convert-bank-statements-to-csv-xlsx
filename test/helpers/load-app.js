@@ -43,7 +43,8 @@ const EXPORTS = [
     'cleanDetails',
     'cleanCcDetails',
     'cleanNum',
-    'parseCcDate'
+    'parseCcDate',
+    'valPattern'
 ];
 
 let cached = null;
