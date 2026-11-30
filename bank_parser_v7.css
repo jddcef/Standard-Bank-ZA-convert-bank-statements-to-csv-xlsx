@@ -76,7 +76,8 @@ main { margin-left: var(--sidebar-width); flex: 1; padding: 2rem; width: calc(10
 .tab-content { display: none !important; }
 .tab-content.active { display: block !important; }
 
-.table-container { background: #ffffff; border-radius: 0.625rem; border: 1px solid var(--border-color); overflow-x: auto; box-shadow: var(--shadow-sm); }
+/* position: relative keeps absolutely positioned children (.sr-only text) inside the scroll box. */
+.table-container { position: relative; background: #ffffff; border-radius: 0.625rem; border: 1px solid var(--border-color); overflow-x: auto; box-shadow: var(--shadow-sm); }
 table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 th { text-align: left; padding: 0.75rem 1rem; background: #f8fafc; color: var(--text-secondary); text-transform: uppercase; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 10; }
 td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); transition: background 0.2s; }
@@ -238,4 +239,86 @@ textarea:focus { border-color: var(--accent-color); box-shadow: 0 0 0 3px rgba(0
 @keyframes pulse-danger {
     0% { transform: scale(1); }
     100% { transform: scale(1.02); }
+}
+
+/* Visually hidden, still read by screen readers */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.batch-health #addFiles { margin-top: 1rem; }
+.toggle-item { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+.toggle-item svg { width: 16px; height: 16px; }
+.toggle-item input { margin-left: auto; width: 16px; height: 16px; cursor: pointer; }
+.drop-zone-icon { width: 64px; height: 64px; color: var(--text-secondary); margin-bottom: 1.5rem; opacity: 0.3; }
+
+/* Export toolbar */
+.table-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; }
+.export-controls { display: flex; align-items: center; gap: 0.75rem; }
+.export-method-wrapper { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-left: 0.5rem; padding-left: 0.75rem; border-left: 1px solid var(--border-color); }
+.export-option { display: flex; align-items: center; gap: 0.35rem; }
+.export-option-label { font-size: 0.75rem; color: var(--text-muted); }
+.export-option-label i, .export-option-label svg { width: 12px; height: 12px; vertical-align: middle; }
+
+/* Dialogs */
+.modal-title { margin-bottom: 1.5rem; font-family: 'Outfit'; }
+.modal-sm .modal-title, #textModal .modal-title { margin-bottom: 0.75rem; }
+.modal-subtitle { margin-bottom: 0.75rem; font-family: 'Outfit'; border-top: 1px solid var(--border-color); padding-top: 1.5rem; }
+.modal-text { color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 1rem; }
+.modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+.modal-actions { display: flex; gap: 1rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 1.25rem; }
+.field-label { display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.4rem; font-weight: 600; }
+.export-preview { height: 350px; border-color: var(--border-hover); padding: 1rem; font-size: 0.85rem; resize: vertical; margin-bottom: 0.25rem; }
+
+/* Progress overlay */
+.loader-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 2000; backdrop-filter: blur(4px); }
+.loader-card { text-align: center; position: relative; padding: 2.5rem; background: #ffffff; border: 1px solid var(--border-color); border-radius: 1.25rem; min-width: 350px; box-shadow: var(--shadow-md); }
+.loader-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: var(--text-muted); cursor: pointer; }
+.loader-spinner { width: 48px; height: 48px; border: 4px solid var(--border-color); border-top-color: var(--accent-color); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 1.5rem; }
+.loader-text { font-weight: 700; color: var(--accent-color); text-transform: uppercase; font-size: 0.85rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Phones and narrow windows: sidebar stacks on top, table rows become cards */
+@media (max-width: 860px) {
+    body { display: block; }
+
+    aside { position: static; width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border-color); }
+    .sidebar-header { padding: 1rem; }
+    .sidebar-content { padding: 1rem; overflow: visible; }
+    .sidebar-section { margin-bottom: 1.25rem; }
+    .batch-health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+    .batch-health h3, .batch-health #addFiles { grid-column: 1 / -1; }
+    .batch-health h3 { margin-bottom: 0.25rem; }
+    .batch-health #addFiles { margin-top: 0.25rem; }
+    .batch-health .stat-box { flex-direction: column; align-items: flex-start; gap: 0.15rem; margin-bottom: 0; padding: 0.6rem; }
+    .file-name { max-width: none; flex: 1; min-width: 0; }
+    .icon-btn { min-width: 36px; min-height: 36px; }
+
+    main { margin-left: 0; width: auto; padding: 1rem; }
+    .drop-zone { padding: 3rem 1.25rem; }
+    .drop-zone h2 { font-size: 1.25rem; }
+
+    .tabs { gap: 0.5rem; }
+    .debug-tab-start { margin-left: 0; }
+
+    .table-actions { flex-direction: column; align-items: stretch; }
+    .export-controls { flex-wrap: wrap; }
+    .export-controls .btn-download { flex: 1 1 140px; justify-content: center; }
+    .export-method-wrapper { margin-left: 0; padding-left: 0; border-left: none; width: 100%; }
+
+    /* Each transaction becomes a labelled card. The Split Code toggle lives in
+       the hidden header, so it is a desktop-only control. */
+    #txnTable thead { display: none; }
+    #txnTable, #txnTable tbody, #txnTable tr, #txnTable td { display: block; width: 100%; }
+    #txnTable tr { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-color); }
+    #txnTable td { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.2rem 0; border: none; text-align: right; overflow-wrap: anywhere; }
+    #txnTable td::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    #txnTable td.wrap { max-width: none; }
+    #txnTable td[data-empty] { display: none; }
+    tr:hover td { background: transparent; }
+
+    .modal { align-items: flex-start; padding: 1rem 0; overflow-y: auto; }
+    .modal-content { width: calc(100% - 2rem); padding: 1.25rem; }
+    .modal-grid { grid-template-columns: 1fr; gap: 1rem; }
+    .export-preview { height: 45vh; }
+    .loader-card { min-width: 0; width: calc(100% - 2rem); padding: 2rem 1.25rem; }
+    #jumpToTop { bottom: 1rem; right: 1rem; }
 }

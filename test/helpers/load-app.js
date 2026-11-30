@@ -44,7 +44,12 @@ const EXPORTS = [
     'cleanCcDetails',
     'cleanNum',
     'parseCcDate',
-    'valPattern'
+    'valPattern',
+    'escapeHtml',
+    'toIsoDate',
+    'csvCell',
+    'buildCsv',
+    'buildXlsxCells'
 ];
 
 let cached = null;
