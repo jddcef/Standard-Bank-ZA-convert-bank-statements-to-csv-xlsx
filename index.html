@@ -13,9 +13,15 @@
         To upgrade one, change the URL and recompute its hash:
             curl -s <url> | openssl dgst -sha384 -binary | openssl base64 -A
     -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
-            integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e"
-            crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+    <!--
+        pdf.js 4+ ships only as an ES module. pdf.min.mjs sets globalThis.pdfjsLib, which
+        bank_parser_v7.js reads. Module scripts run in document order with the defer
+        scripts below, so the library is in place before bank_parser_v7.js and init().
+        Keep the version in step with PDFJS_WORKER_SRC in bank_parser_v7.js.
+    -->
+    <script type="module" src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.min.mjs"
+            integrity="sha384-6MTG6VynDVMfHzijur0VKc9BdrA6HaXHZd+pK6iGWh2acDj3CibR0CRwHizMoy1N"
+            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"
             integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"
             crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
@@ -23,8 +29,8 @@
             integrity="sha384-6NAjx1VWrMhUhA82BDBOEYSSoXeo3mEmdrb2DRLz1ZDbqxH0zDd1rdsrBWQ60Xme"
             crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
     <!-- Bump ?v= whenever these change, so browsers don't pair new HTML with a cached old file. -->
-    <script src="bank_parser_v7.js?v=7.1.0" defer></script>
-    <link rel="stylesheet" href="bank_parser_v7.css?v=7.1.0">
+    <script src="bank_parser_v7.js?v=7.1.1" defer></script>
+    <link rel="stylesheet" href="bank_parser_v7.css?v=7.1.1">
 </head>
 <body class="financial-theme">
     <aside>
