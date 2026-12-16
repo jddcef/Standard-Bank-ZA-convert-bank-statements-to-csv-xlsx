@@ -25,6 +25,7 @@ const EXPORTS = [
     'DEFAULT_CATEGORIES',
     'MONTHS',
     'escapeRegExp',
+    'keywordPattern',
     'sanitizeId',
     'parsePeriodDate',
     'parseCreditCardPeriodDate',
