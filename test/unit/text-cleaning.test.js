@@ -9,7 +9,7 @@ import { loadApp } from '../helpers/load-app.js';
 
 const ctx = loadApp();
 const { app, reset } = ctx;
-const { cleanDetails, cleanCcDetails, isJunk, getCategory, splitDetails, escapeRegExp, sanitizeId } = app;
+const { cleanDetails, cleanCcDetails, isJunk, getCategory, splitDetails, escapeRegExp, sanitizeId, keywordPattern } = app;
 
 beforeEach(() => reset());
 
@@ -167,5 +167,49 @@ describe('splitDetails', () => {
     test('handles null and empty input', () => {
         assert.deepEqual(splitDetails(null, true), { details1: '', details2: '', details3: '' });
         assert.deepEqual(splitDetails('', false), { details1: '', details2: '', details3: '' });
+    });
+});
+describe('keyword matching respects word edges', () => {
+    test('keywordPattern only matches a whole word', () => {
+        assert.ok(keywordPattern('VAT').test('VAT ON FEES'));
+        assert.ok(keywordPattern('VAT').test('FEES INCL. VAT'));
+        assert.equal(keywordPattern('VAT').test('PRIVATE'), false);
+        assert.equal(keywordPattern('VAT').test('VATICAN'), false);
+    });
+
+    test('keywordPattern only checks an edge where the keyword has a letter or digit', () => {
+        assert.ok(keywordPattern('Page ').test('Page 2 of 4'));
+        assert.ok(keywordPattern('*Overdraft facilities').test('*Overdraft facilities are subject to'));
+        assert.ok(keywordPattern('FEE:').test('FEE: CASH DEPOSIT'));
+    });
+
+    test('cleanDetails does not cut junk keywords out of longer words', () => {
+        assert.equal(cleanDetails('PAYMENT TO PRIVATE SCHOOL'), 'PAYMENT TO PRIVATE SCHOOL');
+        assert.equal(cleanDetails('ELEVATION CHURCH DEBIT ORDER'), 'ELEVATION CHURCH DEBIT ORDER');
+        assert.equal(cleanDetails('HOMEPAGE PAYMENT'), 'HOMEPAGE PAYMENT');
+    });
+
+    test('cleanDetails still removes a junk keyword that stands alone', () => {
+        assert.equal(cleanDetails('SERVICE FEE VAT'), 'SERVICE FEE');
+    });
+
+    test('cleanCcDetails does not cut junk keywords out of longer words', () => {
+        assert.equal(cleanCcDetails('|PRIVATE HOSPITAL'), 'PRIVATE HOSPITAL');
+    });
+
+    test('isJunk keeps a continuation line that only contains a keyword inside a word', () => {
+        assert.equal(isJunk('PRIVATE HOSPITAL'), null);
+        assert.equal(isJunk('Page 1 of 3'), 'Page ');
+    });
+
+    test('getCategory needs the keyword to start at a word edge', () => {
+        assert.equal(getCategory('IB PAYMENT TO PATMORE'), 'Uncategorized');
+        assert.equal(getCategory('THEFT INSURANCE'), 'Uncategorized');
+        assert.equal(getCategory('ATM WITHDRAWAL'), 'ATM Withdrawal');
+    });
+
+    test('getCategory still matches longer forms of a keyword', () => {
+        assert.equal(getCategory('MONTHLY SERVICE FEES'), 'Bank Fees');
+        assert.equal(getCategory('PURCHASES AT STORE'), 'Card Purchase');
     });
 });

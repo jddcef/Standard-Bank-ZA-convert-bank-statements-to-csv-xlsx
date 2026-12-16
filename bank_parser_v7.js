@@ -64,6 +64,22 @@ function escapeRegExp(string) {
     return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Case-insensitive pattern for a junk keyword or category keyword that only
+ * matches at word edges, so "VAT" no longer matches inside "PRIVATE" and
+ * "ATM" no longer matches "PATMORE". An edge is only required on a side where
+ * the keyword itself starts or ends with a letter or digit, so keywords such
+ * as "Page " or "*Overdraft facilities" behave as before.
+ * With prefixOnly, only the start must be a word edge, so "SERVICE FEE" still
+ * matches "SERVICE FEES".
+ */
+function keywordPattern(keyword, flags = 'i', prefixOnly = false) {
+    const k = String(keyword);
+    const lead = /^[\p{L}\p{N}]/u.test(k) ? '(?<![\\p{L}\\p{N}])' : '';
+    const tail = !prefixOnly && /[\p{L}\p{N}]$/u.test(k) ? '(?![\\p{L}\\p{N}])' : '';
+    return new RegExp(lead + escapeRegExp(k) + tail, flags + 'u');
+}
+
 function sanitizeId(str) {
     return "file-" + str.replace(/[^a-z0-9]/gi, '-').toLowerCase();
 }
@@ -1193,7 +1209,7 @@ function getCategory(details) {
         if (parts.length < 2) continue;
         const label = parts[0].trim();
         const keyword = parts.slice(1).join(':').trim();
-        if (label && keyword && details.toLowerCase().includes(keyword.toLowerCase())) return label;
+        if (label && keyword && keywordPattern(keyword, 'i', true).test(details)) return label;
     }
     return "Uncategorized";
 }
@@ -1271,7 +1287,7 @@ function isJunk(t) {
         if (/^\d{4}$/.test(t)) return "Postcode Pattern";
     }
     if (appState.filters.keyword) {
-        for (let k of appState.junkKeywords) if (t.toLowerCase().includes(k.toLowerCase())) return k;
+        for (let k of appState.junkKeywords) if (keywordPattern(k).test(t)) return k;
     }
     return null;
 }
@@ -1280,7 +1296,7 @@ function cleanDetails(d) {
     let c = d;
     if (appState.filters.keyword) {
         appState.junkKeywords.forEach(k => {
-            const regex = new RegExp(escapeRegExp(k), 'gi');
+            const regex = keywordPattern(k, 'gi');
             c = c.replace(regex, '');
         });
     }
@@ -1291,7 +1307,7 @@ function cleanCcDetails(d) {
     let c = d.replace(/^[|#\s]+/, ''); // remove leading separators
     if (appState.filters.keyword) {
         appState.junkKeywords.forEach(k => {
-            const regex = new RegExp(escapeRegExp(k), 'gi');
+            const regex = keywordPattern(k, 'gi');
             c = c.replace(regex, '');
         });
     }
